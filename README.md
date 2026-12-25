@@ -38,7 +38,7 @@ and file paths have been replaced with generic placeholders
 
 | File | Description |
 |------|-------------|
-| `rnaseq_deseq2_pipeline.qmd` | The full analysis notebook (Quarto / RMarkdown) |
+| `rnaseq_deseq2_pipeline.R` | The full analysis notebook (Quarto / RMarkdown) |
 
 ## Inputs
 
