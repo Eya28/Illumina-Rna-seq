@@ -8,15 +8,12 @@ editor: visual
 
 
 ```{r}
-# installation of packages after the problem
 load_or_install <- function(pkgs_cran = character(), pkgs_bioc = character()) {
-  # CRAN
   cran_missing <- pkgs_cran[!vapply(pkgs_cran, requireNamespace, logical(1), quietly = TRUE)]
   if (length(cran_missing)) {
     install.packages(cran_missing, dependencies = TRUE)
   }
 
-  # Bioconductor
   bioc_missing <- pkgs_bioc[!vapply(pkgs_bioc, requireNamespace, logical(1), quietly = TRUE)]
   if (length(bioc_missing)) {
     if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
@@ -26,7 +23,6 @@ load_or_install <- function(pkgs_cran = character(), pkgs_bioc = character()) {
   invisible(list(cran_missing = cran_missing, bioc_missing = bioc_missing))
 }
 
-## Minimal for the current tasks
 needed_cran <- c("pheatmap", "tidyverse")          
 needed_bioc <- c("DESeq2", "apeglm", "AnnotationDbi", "org.Hs.eg.db", "biomaRt")
 
@@ -48,20 +44,19 @@ library(biomaRt)
 ## Input file locations
 
 ```{r}
-bam_dir <- "path/to/BAM_files"   # <-- set to the folder containing your .bam files
-gtf_file <- "path/to/gencode.v49.annotation.gtf.gz"   # <-- set to your GTF annotation   
-out_dir  <- "path/to/output"   # <-- set to your output folder
+bam_dir <- "path/to/BAM_files"   
+gtf_file <- "path/to/gencode.v49.annotation.gtf.gz"    
+out_dir  <- "path/to/output"   
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 ```
 
-## Clean names
+
 
 ```{r}
 bam_files <- list.files(bam_dir, pattern="\\.bam$", full.names=TRUE)
 stopifnot(length(bam_files) > 0)
 
-# Expected raw file naming: <LINE>_<CONDITION>_<replicate>.bam
-# (a date prefix and/or aligner suffix such as "star_map_sort" is tolerated and stripped)
+# Expected raw file naming: <LINE>_<CONDITION>_<replicate>.bam (a date prefix and/or aligner suffix such as "star_map_sort" is tolerated and stripped)
 clean_name <- function(x){
   x <- basename(x)
   x <- sub("\\.bam$", "", x)
@@ -76,7 +71,6 @@ clean_name <- function(x){
 sample_id <- vapply(bam_files, clean_name, character(1))
 stopifnot(length(unique(sample_id)) == length(sample_id))
 
-#just to check if names are well written
 check_names <- data.frame(
   original = basename(bam_files),
   cleaned  = sample_id,
@@ -90,8 +84,7 @@ View(check_names)
 ```{r}
 extract_meta <- 
   function(s){
-  # Expected sample naming convention (after clean_name):
-  #   <LINE>_<CONDITION>_<replicate>, e.g. LINE_A_CONDITION_A_1
+  # Expected sample naming convention (after clean_name):  <LINE>_<CONDITION>_<replicate>, e.g. LINE_A_CONDITION_A_1
   cell_line <- sub("_.*$", "", s)
   genotype  <- ifelse(grepl("CONDITION_A", s, ignore.case=TRUE), "CONDITION_A",
                       ifelse(grepl("CONDITION_B", s, ignore.case=TRUE), "CONDITION_B", "OTHER"))
@@ -109,13 +102,12 @@ dim(meta)
 ## Read counting and filtering
 
 ```{r}
-# just to know if it's stranded or not 
 for (strand in 0:2) {
   fc_test <- featureCounts(
     files = bam_files,
     annot.ext = gtf_file,
     isGTFAnnotationFile = TRUE,
-    isPairedEnd = FALSE,     # toi = single-end
+    isPairedEnd = FALSE,     
     strandSpecific = strand,
     nthreads = 4
   )
@@ -123,11 +115,6 @@ for (strand in 0:2) {
       " -> assigned reads:", sum(fc_test$counts), "\n")
 }
 
-#which DNA strand the read originally came from? 
-#strandSpecific = 0  -> assigned reads: 169984696 
-#strandSpecific = 1  -> assigned reads: 26011032
-#strandSpecific = 2  -> assigned reads: 169507276 
-#RNA-Seq n’est pas directionnel → non-stranded strandSpecific = 0)
 ```
 
 ```{r}
@@ -151,41 +138,6 @@ gene_sums <- rowSums(counts)
 
 
 
------------------------------------------------------------------------------------------------
-# to calculate the cut-off point of reads per gene to avoid noise: 
-# Calculate total reads per gene across all samples
-#gene_sums <- rowSums(counts)
-#summary(gene_sums)
-
-
-# Add a log10 scale version 
-#hist(log10(gene_sums + 1), 
-   #  breaks = 100, 
-    # main = "log10(Total reads per gene)",
-   #  xlab = "log10(reads + 1)",
-     #col = "orange",
-    # border = "white")
-#filter out genes with fewer than 10 total reads across all samples, because:Below that, counts are dominated by noise.Above that, we are capturing real expression.
-
-
-
-
--------------------------------------------------------------------------------------
-                     # Calculate total reads per gene across all samples to know the value of the cut-off:
-#gene_sums <- rowSums(counts)
-
-# Define thresholds you want to compare
-#utoffs <- c(0, 5, 10, 20, 50, 100) 
-
-# Calculate how many genes remain after each cutoff
-#enes_kept <- sapply(cutoffs, function(x) sum(gene_sums >= x))
-
-# Combine results in a data frame#
-#utoff_summary <- data.frame(
-#cutoff = cutoffs,
-#Genes_Kept = genes_kept,
-#Genes_Removed = length(gene_sums) - genes_kept) 
----------------------------------------------------------------------------------------
 
 
 
@@ -196,7 +148,6 @@ all_ok <- all(rowSums(counts) >= 10)
 cat("All rows now have total >= 10 ? ", all_ok, "\n")
 write.csv(counts, file.path(out_dir,"gene_counts_final.csv"))
 
-# initial number of genes: 78691, after filtering: 63500 (diff: 15191)  
 
 meta <- meta[colnames(counts), ] #each column of the count matrix matches the correct metadata row before DESeq2.
 all(rownames(meta) == colnames(counts))
@@ -235,10 +186,8 @@ dds_g1 <- DESeqDataSetFromMatrix(
 )
 
 
-# CONDITION_A the reference 
 dds_g1$group <- relevel(dds_g1$group, ref = "CONDITION_A")
 
-# DE
 dds_g1 <- DESeq(dds_g1)
 
 res_g1 <- results(dds_g1, contrast = c("group","CONDITION_B","CONDITION_A"), alpha = 0.10)
@@ -306,16 +255,14 @@ theme_paper <- function() {
     )
 }
 
-# 2) Common point style
 point_size  <- 3.5
 point_alpha <- 0.8
 
 
-alpha_ma <- 0.05   # FDR threshold
+alpha_ma <- 0.05  
 
 ma_df <- as.data.frame(res_g1) %>%
   mutate(
-    # Avoid log10(0)
     baseMean = ifelse(baseMean == 0, NA, baseMean),
     sig = case_when(
       !is.na(padj) & padj < alpha_ma ~ "FDR < 0.05",
@@ -347,8 +294,8 @@ ma_df <- as.data.frame(res_g1) %>%
 ggsave(
   filename = "MA_CONDITION_B_vs_CONDITION_A_square2.tiff",
   plot = p_MA,
-  width = 9,     # inches  (= 19.5 cm)
-  height = 7.7,    # inches
+  width = 9,     
+  height = 7.7,    
   units = "in",
   dpi = 600,
   compression = "lzw"
@@ -398,14 +345,14 @@ Volcano1 <- ggplot(volc, aes(x = log2FoldChange, y = -log10(padj), color = statu
     show.legend = FALSE, 
     max.overlaps = 20,
     box.padding = 0.35,
-    point.padding = 0.25,         # pushes labels off the points
+    point.padding = 0.25,         
     min.segment.length = 0,       # always draw a segment
     segment.size = 0.4,
     segment.color = "grey50",
-    segment.curvature = 0.1,      # optional: a slight bend
+    segment.curvature = 0.1,      
     segment.ncp = 3,
     segment.angle = 20,
-    vjust = -0.5,           # décalage vertical
+    vjust = -0.5,           
   check_overlap = TRUE,
     arrow = arrow(length = unit(0.015, "npc"), type = "closed", ends = "last"))
 
@@ -450,7 +397,7 @@ Volcano1 <- ggplot(volc, aes(x = log2FoldChange,
     data  = lab,
     aes(label = symbol_final),
     size  = 7.5,                      # good for big paper figures
-    max.overlaps      = Inf,        # don't silently drop labels
+    max.overlaps      = Inf,        
     box.padding       = 0.5,
     point.padding     = 0.3,
     min.segment.length= 0,
@@ -473,7 +420,7 @@ Volcano1 <- ggplot(volc, aes(x = log2FoldChange,
 ggsave(
   filename = "volcano_g1_final_1.tiff",
   plot = Volcano1,
-  width = 9,     # inches  (= 19.5 cm)
+  width = 9,     
   height = 7.7,    # inches
   units = "in",
   dpi = 600,
@@ -485,16 +432,12 @@ ggsave(
 ### PCA
 
 ```{r}
-# Variance-stabilized data
 vsd <- vst(dds_g1, blind = FALSE)
 mat <- assay(vsd)
 
-# PCA on transposed matrix (samples as rows)
 mat <- mat[rowVars(mat) > 0, ] # just to remove genes with zero variance across samples
 pca_result <- prcomp(t(mat), center = TRUE, scale. = TRUE)
 summary(pca_result)
-
-
 
 
 # Elbow Plot
@@ -516,7 +459,6 @@ p_scree
 cb_cols  <- c(CONDITION_A = "#1B7F3B", CONDITION_B = "#0B3C89")
 cb_fills <- c(CONDITION_A = "#1B7F3B", CONDITION_B = "#0B3C89")
 
-# PCA Visualization
 (scores <- as.data.frame(pca_result$x[, 1:2]))
 scores$sample <- colnames(mat)
 scores$condition <- colData(dds_g1)[scores$sample, "group"]
@@ -551,15 +493,10 @@ scale_fill_manual(values = cb_fills, guide = "none") +
 p_pca
 
 
-
-
 #color by cell line instead of condition
 scores$cell_line <- sub("_.*", "", scores$sample)
 
 
-
-
-#clustering_by_cell_type <- 
 ggplot(scores, aes(PC1, PC2, color = cell_line)) +
   geom_point(size = 5, alpha = 0.8) +                             
   stat_ellipse(aes(fill = cell_line), type = "norm", level = 0.95,  
@@ -638,8 +575,8 @@ scale_color_manual(values = cb_cols,
 ggsave(
   filename = "PCA_g1_final_1.tiff",
   plot = PCA_plot,
-  width = 9,     # inches  (= 19.5 cm)
-  height = 7.7,    # inches
+  width = 9,     
+  height = 7.7,    
   units = "in",
   dpi = 600,
   compression = "lzw"
@@ -711,7 +648,6 @@ ggsave(
 ### Heatmap
 
 ```{r}
-#100 genes with the highest variance across all samples. This is unsupervised feature selection: The only criterion is “which genes fluctuate the most across all samples?”
 
 vsd_mat <- assay(vsd)
 topVarGenes <- order(rowVars(vsd_mat), decreasing = TRUE)[1:100]
@@ -783,7 +719,6 @@ dev.off()
 ```{r}
 # THE COLOR BLIND ONE 
 
-
 annotation_col <- data.frame(
   genotype  = colData(dds_g1)$genotype,
   cell_line = colData(dds_g1)$cell_line
@@ -796,17 +731,14 @@ annotation_col$genotype <- factor(annotation_col$genotype,
 
 library(viridisLite)
 
-# levels
 geno_levels  <- levels(annotation_col$genotype)
 cell_levels  <- sort(unique(annotation_col$cell_line))
 
-# genotype colors (2 colors)
 geno_colors <- setNames(
   viridis(length(geno_levels), option = "C"),
   geno_levels
 )
 
-# cell line colors (one color per cell line)
 cell_colors <- setNames(
   viridis(length(cell_levels), option = "D"),
   cell_levels
@@ -885,30 +817,19 @@ library(viridisLite)
 
 geno_levels <- levels(annotation_col$genotype)
 cell_levels <- sort(unique(annotation_col$cell_line))
-#cell_levels <- sort(unique(scores$cell_line))  
 
-#geno_colors <- setNames(
-  #viridis(length(geno_levels), option = "C"),
-#geno_levels)
-
-#cell_colors <- setNames(
-# viridis(length(cell_levels), option = "D"),
- #cell_levels)
 
 geno_colors <- c(
   "CONDITION_B" = "#0B3C89",  
   "CONDITION_A"      = "#1B7F3B"   
 )
 
-## 3. Colors for Cell line (viridis, no yellow, color-blind friendly)
 cell_colors <- setNames(
-  viridis(length(cell_levels), option = "D"),  # or "C" if you prefer
-  cell_levels
-)
+  viridis(length(cell_levels), option = "D"),  
+  cell_levels)
 
 
 
-# nice labels in the legend
 colnames(annotation_col)[2] <- "Cell line"
 colnames(annotation_col)[1] <- "Genotype"
 
@@ -1004,7 +925,7 @@ panel_ens <- panel_ens[!is.na(panel_ens)]
 length(panel_genes)      
 length(panel_ens)        
 
-setdiff(panel_genes, map_tbl$symbol_final) #so all the 70 are present ! 
+setdiff(panel_genes, map_tbl$symbol_final) 
 ----------------------------
   
 ## Subset to gene_panel and set rownames to symbols
@@ -1083,13 +1004,12 @@ gseaDat_clean_1 <- gseaDat_clean_1 %>%
 ranks_raw_1 <- gseaDat_clean_1$rank_metric
 names(ranks_raw_1) <- gseaDat_clean_1$ensembl_gene_id
 
-# if the same ENSG appears multiple times (different transcripts),
-# keep the one with the largest |rank|
+
 ranks_1 <- tapply(ranks_raw_1, names(ranks_raw_1),
                 function(x) x[which.max(abs(x))])
 ranks_1 <- sort(ranks_1, decreasing = TRUE)
 
-length(ranks_1) #47016 unique Ensembl genes in this ranked list (after merging duplicates by Ensembl ID).
+length(ranks_1) 
 head(ranks_1)
 
 
@@ -1100,7 +1020,7 @@ msig_h_1 <- msigdbr(species = "Homo sapiens", category = "H")
 
 pathwaysH_1 <- split(msig_h_1$ensembl_gene, msig_h_1$gs_name)
 
-length(pathwaysH_1) #50 curated biological pathways
+length(pathwaysH_1) 
 names(pathwaysH_1)[1:5]
 
 
@@ -1264,8 +1184,8 @@ pathview(gene.data = logFC,
 
 ```{r}
 (dot1 <- dotplot(kk_, showCategory = 20) +
-  scale_size(range = c(3, 8)) +   # bigger dots
-  theme_bw(base_size = 18) +       # bigger global text
+  scale_size(range = c(3, 8)) +   
+  theme_bw(base_size = 18) +       
   theme(
     axis.text.x = element_text(size = 15),
     axis.text.y = element_text(size = 15),
@@ -1297,14 +1217,6 @@ dev.off()
 ## Comparison 2: CONDITION_B (CLONE1 / CLONE2) vs parent line LINE_A
 
 ```{r}
-#group_a_lines_g2  <- c("LINE_A")
-#group_b_lines_g2 <- c("LINE_A_CLONE1","LINE_A_CLONE2")
-
-#sel_wt_g2  <- meta$cell_line %in% group_a_lines_g2  & meta$genotype == "CONDITION_A"
-#sel_mut_g2 <- meta$cell_line %in% group_b_lines_g2 & meta$genotype == "CONDITION_B"
-#sel_g2 <- sel_wt_g2 | sel_mut_g2
-
-
 
 sel_wt_g2  <- grepl("LINE_A", rownames(meta))
 sel_mut_g2 <- grepl("LINE_A_CLONE1|LINE_A_CLONE2", rownames(meta))
@@ -1341,14 +1253,11 @@ dds_g2 <- DESeqDataSetFromMatrix(
   design    = ~ group)
 
 
-# CONDITION_A the reference 
 dds_g2$group <- relevel(dds_g2$group, ref = "CONDITION_A")
 
-# DE
 dds_g2 <- DESeq(dds_g2)
 
 res_g2 <- results(dds_g2, contrast = c("group","CONDITION_B","CONDITION_A"),alpha = 0.10 )
-#res_g1 <- lfcShrink(dds_g1, coef = "group_CONDITION_B_vs_CONDITION_A", type = "apeglm")
 res_g2 <- na.omit(res_g2) # to remove missing values  
 summary(res_g2)
 
@@ -1444,7 +1353,7 @@ volcano2 <- ggplot(volc2,
   ) +
   coord_cartesian(
     xlim = c(-6, 6),
-    ylim = c(0, max(-log10(volc2$padj), na.rm = TRUE) + 5)   # <<< NEW
+    ylim = c(0, max(-log10(volc2$padj), na.rm = TRUE) + 5)   
   ) +
   labs(
     title    = "Volcano plot 2 — CONDITION_B (CLONE1,CLONE2) vs CONDITION_A",
@@ -1482,7 +1391,6 @@ ggsave("Volcano_CONDITION_B_vs_CONDITION_A_highres2_final.tiff", plot = volcano2
 ### PCA
 
 ```{r}
-# Variance-stabilized data
 vsd2 <- vst(dds_g2, blind = FALSE)
 mat2 <- assay(vsd2)
 
@@ -1490,10 +1398,6 @@ mat2 <- mat2[rowVars(mat2) > 0, ]
 pca_result2 <- prcomp(t(mat2), center = TRUE, scale. = TRUE)
 summary(pca_result2)
 
-
-
-
-# Elbow Plot
 scree_data2 <- data.frame(
   PC = 1:length(pca_result2$sdev),
   VarianceExplained2 = (pca_result2$sdev^2) / sum(pca_result2$sdev^2)
@@ -1567,8 +1471,8 @@ ggsave("PCA_CONDITION_B_vs_CONDITION_A2*.tiff", p_pca_group2,
 ggsave(
   filename = "PCA_g2_cell_line_final.tiff",
   plot = p_pca_group2,
-  width = 9,     # inches  (= 19.5 cm)
-  height = 7.7,    # inches
+  width = 9,     
+  height = 7.7,    
   units = "in",
   dpi = 600,
   compression = "lzw"
@@ -1585,7 +1489,6 @@ scores2$genotype    <- md[scores2$sample, "genotype"]
 scores2$clone_subtype <- md[scores2$sample, "clone_subtype"]
 
 table(scores2$clone_subtype)
-# should show counts for CONDITION_A, CLONE1, CLONE2
 
 
 p_pca_group2 <- ggplot(scores2, aes(x = PC1, y = PC2, color = clone_subtype)) +
@@ -1622,7 +1525,6 @@ p_pca_group2
 
 ```{r}
 
-#50 genes with the highest variance across all samples. This is unsupervised feature selection: The only criterion is “which genes fluctuate the most across all samples?”
 
 
 
@@ -1650,10 +1552,6 @@ geno_colors2 <- setNames(
 )
 
 
-#cell_colors2 <- setNames(
-  #brewer.pal(n = length(unique(annotation_col2$cell_line)), "Set2"),
-  #unique(annotation_col2$cell_line)
-#)
 
 annotation_colors2 <- list(
   genotype = geno_colors2,
@@ -1732,24 +1630,13 @@ cell_colors2 <- setNames(
 ##Color-blind friendly palettes (viridis)
 library(viridisLite)
 
-#geno_levels_2 <- levels(annotation_col$genotype)
-#cell_levels_2 <- sort(unique(annotation_col$cell_line))
-
-#geno_colors <- setNames(
-  #viridis(length(geno_levels), option = "C"),
-#geno_levels)
-
-#cell_colors <- setNames(
-# viridis(length(cell_levels), option = "D"),
- #cell_levels)
-
 geno_colors_2 <- c(
   "CONDITION_B" = "#0B3C89",  # navy
   "CONDITION_A"      = "#1B7F3B"   # dark green
 )
 
 cell_colors_2 <- setNames(
-  viridis(length(cell_levels_2), option = "D"),  # or "C" if you prefer
+  viridis(length(cell_levels_2), option = "D"),  
   cell_levels_2
 )
 
@@ -1933,7 +1820,7 @@ panel_ens2 <- panel_ens2[!is.na(panel_ens2)]
 length(panel_genes)      
 length(panel_ens2)        
 
-setdiff(panel_genes, map_tbl2$symbol_final) #so all the 70 are present ! 
+setdiff(panel_genes, map_tbl2$symbol_final) 
 ----------------------------
   
 ## Subset to gene_panel and set rownames to symbols
@@ -2701,8 +2588,8 @@ p_gsea_CLONE1
 ggsave(
   filename = "GSEA_g5_1.tiff",
   plot = p_gsea_CLONE1,
-  width = 9,     # inches  (= 19.5 cm)
-  height = 7.7,    # inches
+  width = 9,     
+  height = 7.7,    
   units = "in",
   dpi = 600,
   compression = "lzw"
